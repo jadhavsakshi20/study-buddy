@@ -6,21 +6,27 @@ from groq import Groq
 load_dotenv()
 llm = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-db = chromadb.PersistentClient(path="chroma_db")   # match your folder
-collection = db.get_or_create_collection("notes")            # match your collection name
+db = chromadb.PersistentClient(path="chroma_db")
+collection = db.get_or_create_collection("notes")
+
 
 def ask(question):
-    results = collection.query(query_texts=[question], n_results=3)
+    results = collection.query(query_texts=[question], n_results=6)
     chunks = results["documents"][0]
     metas = results["metadatas"][0]
+    print("Question:", question, "| Pages found:", [m["page"] for m in metas])
 
     context = "\n\n".join(
         f"[Page {m['page']}]\n{c}" for c, m in zip(chunks, metas)
     )
 
     system = (
-        "You are a study assistant. Answer only from the notes given. "
-        "Mention the page number you used. If the answer is not in the notes, "
+        "You are a study assistant. Answer using only the notes given. "
+        "The question may be a full sentence or just a keyword, and may use "
+        "different spelling or wording from the notes. If the notes explain "
+        "the topic, even partly, answer with what they say and give the page "
+        "number. Do not add outside knowledge. Write in plain text without "
+        "Markdown symbols. Only if the notes say nothing about the topic, "
         "say 'I could not find this in your notes.'"
     )
 
@@ -34,8 +40,10 @@ def ask(question):
     )
     return response.choices[0].message.content
 
-while True:
-    q = input("\nAsk (or type exit): ")
-    if q.lower() == "exit":
-        break
-    print(ask(q))
+
+if __name__ == "__main__":
+    while True:
+        q = input("\nAsk (or type exit): ")
+        if q.lower() == "exit":
+            break
+        print(ask(q))
