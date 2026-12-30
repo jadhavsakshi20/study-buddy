@@ -2,6 +2,7 @@ import os
 from flask import Flask, render_template, request
 from answer import ask
 from ingest import ingest
+from readers import READERS
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024   # 10 MB limit
@@ -14,17 +15,18 @@ def home():
 
     if request.method == "POST":
         file = request.files.get("pdf")
-        if file and file.filename.lower().endswith(".pdf"):
-            path = os.path.join("uploads", "current.pdf")
+        ext = os.path.splitext(file.filename)[1].lower() if file else ""
+        if ext in READERS:
+            path = os.path.join("uploads", "current" + ext)
             file.save(path)
             try:
                 count = ingest(path)
-                message = "Notes uploaded." if count else "No text found in this PDF."
+                message = "Notes uploaded." if count else "No text found in this file."
             except Exception as e:
                 print(e)
-                message = "Could not process this PDF."
+                message = "Could not process this file."
         elif file:
-            message = "Please choose a PDF file."
+            message = "Please choose a PDF, DOCX, PPTX or TXT file."
         else:
             question = request.form.get("question", "").strip()
             if question:

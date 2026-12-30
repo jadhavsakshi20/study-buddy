@@ -17,17 +17,18 @@ def ask(question):
     print("Question:", question, "| Pages found:", [m["page"] for m in metas])
 
     context = "\n\n".join(
-        f"[Page {m['page']}]\n{c}" for c, m in zip(chunks, metas)
+        f"[{m.get('unit', 'Page')} {m['page']}]\n{c}"
+        for c, m in zip(chunks, metas)
     )
 
     system = (
         "You are a study assistant. Answer using only the notes given. "
         "The question may be a full sentence or just a keyword, and may use "
         "different spelling or wording from the notes. If the notes explain "
-        "the topic, even partly, answer with what they say and give the page "
-        "number. Do not add outside knowledge. Write in plain text without "
-        "Markdown symbols. Only if the notes say nothing about the topic, "
-        "say 'I could not find this in your notes.'"
+        "the topic, even partly, answer with what they say and give the page, "
+        "slide or part number. Do not add outside knowledge. Write in plain "
+        "text without Markdown symbols. Only if the notes say nothing about "
+        "the topic, say 'I could not find this in your notes.'"
     )
 
     response = llm.chat.completions.create(
