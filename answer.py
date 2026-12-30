@@ -4,13 +4,24 @@ from dotenv import load_dotenv
 from groq import Groq
 
 load_dotenv()
-llm = Groq(api_key=os.getenv("GROQ_API_KEY"))
+load_dotenv(".env.development.local")
+_llm = None
+
+
+def get_llm():
+    global _llm
+    if _llm is None:
+        _llm = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    return _llm
 
 db = chromadb.PersistentClient(path="chroma_db")
 collection = db.get_or_create_collection("notes")
 
 
 def ask(question):
+    if not os.getenv("GROQ_API_KEY"):
+        return "GROQ_API_KEY is not set, so questions cannot be answered yet."
+
     results = collection.query(query_texts=[question], n_results=6)
     chunks = results["documents"][0]
     metas = results["metadatas"][0]
@@ -31,7 +42,7 @@ def ask(question):
         "the topic, say 'I could not find this in your notes.'"
     )
 
-    response = llm.chat.completions.create(
+    response = get_llm().chat.completions.create(
         model="openai/gpt-oss-120b",
         messages=[
             {"role": "system", "content": system},
