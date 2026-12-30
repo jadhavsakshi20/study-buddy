@@ -3,6 +3,7 @@ from flask import Flask, render_template, request
 from answer import ask
 from ingest import ingest
 from readers import READERS
+from quiz import make_quiz
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024   # 10 MB limit
@@ -34,6 +35,16 @@ def home():
 
     return render_template("index.html", question=question,
                            answer=answer, message=message)
+
+
+@app.route("/quiz")
+def quiz():
+    try:
+        questions = make_quiz()
+    except Exception as e:
+        print(e)
+        questions = []
+    return render_template("quiz.html", questions=questions)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1424" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="Quiz yourself on your uploaded notes with Study Buddy.">
+  <title>Quiz - Study Buddy</title>
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("theme"); } catch (e) {}
+      var theme = saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="{{ url_for('static', filename='study.css') }}" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <main class="wrap narrow">
+    <header>
+      <div class="topbar">
+        <a class="brand" href="/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          Back to notes
+        </a>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+          <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <span id="theme-label">Dark mode</span>
+        </button>
+      </div>
+      <h1>Test <span class="hl">yourself.</span></h1>
+      <p class="lede">Pick an answer for each question, then check them all at once. Wrong answers come with a plain-English explanation.</p>
+    </header>
+
+    {% if questions %}
+      <ol class="quiz-list" role="list">
+        {% for q in questions %}
+          {% set number = loop.index %}
+          <li class="card question" style="--i: {{ loop.index0 }}; list-style: none;" data-q='{{ q|tojson }}'>
+            <span class="tab">Q{{ number }} of {{ questions|length }}</span>
+            <fieldset>
+              <legend>{{ q.question }}</legend>
+              {% for option in q.options %}
+                <label class="option">
+                  <input type="radio" name="q{{ number }}" value="{{ loop.index0 }}">
+                  <span class="letter" aria-hidden="true">{{ "ABCD"[loop.index0] }}</span>
+                  <span>{{ option }}</span>
+                </label>
+              {% endfor %}
+            </fieldset>
+            <div class="result" aria-live="polite"></div>
+          </li>
+        {% endfor %}
+      </ol>
+
+      <div class="scorebar">
+        <p class="score" id="score" aria-live="polite" style="margin:0;">0 / {{ questions|length }}<small>answered</small></p>
+        <div class="actions">
+          <a class="btn btn-ghost js-new" href="/quiz">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="label">New quiz</span>
+          </a>
+          <button class="btn btn-primary" type="button" id="check">Check answers</button>
+        </div>
+      </div>
+    {% else %}
+      <section class="card empty" aria-labelledby="empty-title">
+        <span class="tab">No quiz yet</span>
+        <h2 id="empty-title">Could not make a quiz</h2>
+        <p class="hint">Upload some notes first, then try again. If you already did, the question writer may have hiccupped. A new attempt usually works.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="/">Upload notes</a>
+          <a class="btn btn-ghost js-new" href="/quiz">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="label">Try again</span>
+          </a>
+        </div>
+      </section>
+    {% endif %}
+
+    <footer>Questions are generated from your uploaded notes. Double-check anything important.</footer>
+  </main>
+
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <script>
+    const cards = Array.from(document.querySelectorAll(".question"));
+    const scoreEl = document.getElementById("score");
+    const charts = [];
+
+    document.querySelectorAll(".js-new").forEach(link => {
+      link.addEventListener("click", () => {
+        link.classList.add("loading");
+        link.querySelector(".label").textContent = "Writing questions...";
+      });
+    });
+    window.addEventListener("pageshow", () => {
+      document.querySelectorAll(".js-new.loading").forEach(link => link.classList.remove("loading"));
+    });
+
+    function add(parent, tag, className, text) {
+      const el = document.createElement(tag);
+      if (className) el.className = className;
+      if (text) el.textContent = text;
+      parent.appendChild(el);
+      return el;
+    }
+
+    function section(parent, title) {
+      const wrap = add(parent, "div", "explain");
+      add(wrap, "h3", "", title);
+      return wrap;
+    }
+
+    function updateAnswered() {
+      if (!scoreEl || scoreEl.dataset.final) return;
+      const answered = cards.filter(c => c.querySelector("input:checked")).length;
+      scoreEl.innerHTML = "";
+      scoreEl.append(answered + " / " + cards.length);
+      add(scoreEl, "small", "", "answered");
+    }
+    cards.forEach(c => c.addEventListener("change", updateAnswered));
+
+    function themeColors() {
+      const s = getComputedStyle(document.documentElement);
+      return {
+        ink: s.getPropertyValue("--ink").trim(),
+        muted: s.getPropertyValue("--muted").trim(),
+        grid: s.getPropertyValue("--grid").trim(),
+        accent: s.getPropertyValue("--highlight").trim(),
+      };
+    }
+
+    function drawChart(box, c) {
+      if (!window.Chart || !["line", "bar", "pie"].includes(c.type)) return;
+      if (!c.labels || !c.values || c.labels.length !== c.values.length) return;
+      const col = themeColors();
+      const holder = add(box, "div", "chart-box");
+      const canvas = add(holder, "canvas");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", "Sample " + c.type + " chart: " + c.labels.join(", "));
+      const pieColors = [col.accent, col.ink, col.muted, col.grid];
+      charts.push(new Chart(canvas, {
+        type: c.type,
+        data: {
+          labels: c.labels,
+          datasets: [{
+            label: "Sample data",
+            data: c.values,
+            backgroundColor: c.type === "pie" ? c.values.map((_, i) => pieColors[i % pieColors.length]) : col.accent,
+            borderColor: col.ink,
+            borderWidth: 2,
+          }],
+        },
+        options: {
+          plugins: { legend: { labels: { color: col.ink } } },
+          scales: c.type === "pie" ? {} : {
+            x: { ticks: { color: col.muted }, grid: { color: col.grid } },
+            y: { ticks: { color: col.muted }, grid: { color: col.grid } },
+          },
+        },
+      }));
+    }
+
+    function check() {
+      let score = 0;
+      charts.splice(0).forEach(ch => ch.destroy());
+
+      cards.forEach(card => {
+        const q = JSON.parse(card.dataset.q);
+        const chosen = card.querySelector("input:checked");
+        const pick = chosen ? Number(chosen.value) : null;
+        const box = card.querySelector(".result");
+        box.textContent = "";
+        card.classList.add("checked");
+
+        card.querySelectorAll(".option").forEach((opt, i) => {
+          opt.classList.toggle("is-correct", i === q.answer);
+          opt.classList.toggle("is-wrong", i === pick && pick !== q.answer);
+        });
+
+        if (pick === q.answer) {
+          score++;
+          const v = add(box, "div", "verdict good");
+          add(v, "b", "", "Correct");
+          add(v, "span", "", q.option_info[q.answer] + (q.source ? " (" + q.source + ")" : ""));
+          return;
+        }
+
+        if (pick !== null) {
+          const v = add(box, "div", "verdict bad");
+          add(v, "b", "", "Your choice: " + q.options[pick]);
+          add(v, "span", "", q.option_info[pick]);
+        }
+        const right = add(box, "div", "verdict good");
+        add(right, "b", "", "Correct answer: " + q.options[q.answer]);
+        add(right, "span", "", q.option_info[q.answer]);
+
+        if (q.simple) {
+          add(section(box, "In simple words"), "p", "simple", q.simple);
+        }
+        if (q.explanation) {
+          add(section(box, "Technical explanation"), "p", "",
+              q.explanation + (q.source ? " (" + q.source + ")" : ""));
+        }
+        if (q.example) {
+          add(section(box, "Example"), "pre", "example", q.example);
+        }
+        if (q.chart) {
+          drawChart(section(box, "Sample chart"), q.chart);
+        }
+        if (!q.chart && q.steps && q.steps.length) {
+          const list = add(section(box, "Step by step"), "ol");
+          q.steps.forEach(step => add(list, "li", "", step));
+        }
+      });
+
+      if (scoreEl) {
+        scoreEl.dataset.final = "1";
+        scoreEl.innerHTML = "";
+        scoreEl.append(score + " / " + cards.length);
+        const pct = cards.length ? score / cards.length : 0;
+        add(scoreEl, "small", "", pct === 1 ? "perfect score" : pct >= .6 ? "nice work" : "review the explanations");
+      }
+      const firstWrong = cards.find(c => c.querySelector(".is-wrong") || !c.querySelector("input:checked"));
+      if (firstWrong) firstWrong.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    const checkBtn = document.getElementById("check");
+    if (checkBtn) checkBtn.addEventListener("click", check);
+
+    document.addEventListener("themechange", () => {
+      if (charts.length) check();
+    });
+  </script>
+</body>
+</html>
